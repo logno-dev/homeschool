@@ -7,6 +7,7 @@ import { db } from '@/lib/db'
 import { processNewsletterCampaign } from '@/lib/newsletter-broadcasts'
 import { processDueQueuedJobs } from '@/lib/queued-jobs'
 import { classRegistrations, newsletters, scheduledJobs, volunteerAssignments } from '@/lib/schema'
+import { reconcileTeacherGroupMemberships } from '@/lib/user-groups'
 
 const STALE_LOCK_MS = 10 * 60_000
 
@@ -51,6 +52,7 @@ async function processGradeIncrement() {
 const jobs = [
   { name: 'queued-jobs', intervalMinutes: 5, run: processDueQueuedJobs },
   { name: 'registration-holds', intervalMinutes: 5, run: processRegistrationHolds },
+  { name: 'teacher-group-memberships', intervalMinutes: 5, run: reconcileTeacherGroupMemberships },
   { name: 'newsletters', intervalMinutes: 5, run: processNewsletters },
   { name: 'grade-increment', intervalMinutes: 60, run: processGradeIncrement }
 ] as const

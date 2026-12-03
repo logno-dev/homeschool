@@ -68,21 +68,70 @@ export async function ensureFamilyGroupMembership(userId: string, connection: Gr
   await addUserToGroup(userId, familyGroup.id, connection)
 }
 
+async function getEligibleTeacherIds(userId?: string) {
+  const timezone = await getAppTimezone()
+  const now = new Date()
+  const approvedRequests = await db
+    .select({
+      guardianId: classTeachingRequests.guardianId,
+      teacherName: classTeachingRequests.teacherName,
+      coTeacherId: classTeachingRequests.coTeacherId,
+      assignedCoTeacherId: classCoTeachers.guardianId,
+      endDate: sessions.endDate
+    })
+    .from(classTeachingRequests)
+    .innerJoin(sessions, eq(classTeachingRequests.sessionId, sessions.id))
+    .leftJoin(classCoTeachers, eq(classCoTeachers.classTeachingRequestId, classTeachingRequests.id))
+    .where(and(
+      eq(classTeachingRequests.status, 'approved'),
+      userId === undefined ? undefined : or(
+        and(eq(classTeachingRequests.guardianId, userId), isNull(classTeachingRequests.teacherName)),
+        eq(classTeachingRequests.coTeacherId, userId),
+        eq(classCoTeachers.guardianId, userId)
+      )
+    ))
+
+  const eligible = new Set<string>()
+  for (const request of approvedRequests) {
+    if (!(parseAppDate(request.endDate, timezone, true) >= now)) continue
+    if (request.guardianId && request.teacherName === null) eligible.add(request.guardianId)
+    if (request.coTeacherId) eligible.add(request.coTeacherId)
+    if (request.assignedCoTeacherId) eligible.add(request.assignedCoTeacherId)
+  }
+  return eligible
+}
+
 export async function syncTeacherGroupMembership(userId: string) {
   const [teacherGroup] = await db.select({ id: userGroups.id }).from(userGroups).where(eq(userGroups.slug, TEACHER_GROUP_SLUG)).limit(1)
   if (!teacherGroup) return
 
-  const [approvedRequest] = await db
-    .select({ id: classTeachingRequests.id })
-    .from(classTeachingRequests)
-    .where(and(or(and(eq(classTeachingRequests.guardianId, userId), isNull(classTeachingRequests.teacherName)), eq(classTeachingRequests.coTeacherId, userId), inArray(classTeachingRequests.id, db.select({ id: classCoTeachers.classTeachingRequestId }).from(classCoTeachers).where(eq(classCoTeachers.guardianId, userId)))), eq(classTeachingRequests.status, 'approved')))
-    .limit(1)
-
-  if (approvedRequest) {
+  if ((await getEligibleTeacherIds(userId)).has(userId)) {
     await addUserToGroup(userId, teacherGroup.id)
   } else {
     await removeUserFromGroup(userId, teacherGroup.id)
   }
+}
+
+export async function reconcileTeacherGroupMemberships() {
+  const [teacherGroup] = await db.select({ id: userGroups.id }).from(userGroups).where(eq(userGroups.slug, TEACHER_GROUP_SLUG)).limit(1)
+  if (!teacherGroup) return { added: 0, removed: 0 }
+
+  const eligible = await getEligibleTeacherIds()
+  const memberships = await db.select({ userId: userGroupMemberships.userId }).from(userGroupMemberships).where(eq(userGroupMemberships.groupId, teacherGroup.id))
+  const existing = new Set(memberships.map(({ userId }) => userId))
+  let added = 0
+  let removed = 0
+  for (const userId of eligible) {
+    if (existing.has(userId)) continue
+    await addUserToGroup(userId, teacherGroup.id)
+    added++
+  }
+  for (const userId of existing) {
+    if (eligible.has(userId)) continue
+    await removeUserFromGroup(userId, teacherGroup.id)
+    removed++
+  }
+  return { added, removed }
 }
 
 export async function getRegistrationAccess(sessionId: string, userId: string) {
