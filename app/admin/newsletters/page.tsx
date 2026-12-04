@@ -139,6 +139,25 @@ export default function AdminNewslettersPage() {
     await selectMessage(selectedId)
   }
 
+  const cleanupSegments = async () => {
+    setBusy(true)
+    try {
+      const response = await fetch('/api/admin/newsletters', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'cleanup_segments' })
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Unable to clean up segments')
+      setMessage(`Removed ${result.cleaned} sent broadcast segment(s). ${result.pending} still waiting for Resend to finish sending.${result.errors.length ? ` Cleanup errors: ${result.errors.join('; ')}` : ''}`)
+      await load()
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Unable to clean up segments')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (loading || !user) return <div className="min-h-screen bg-gray-50" />
   const userName = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email
   const selectedMessage = messages.find((entry) => entry.id === selectedId)
@@ -155,6 +174,13 @@ export default function AdminNewslettersPage() {
         <div><h1 className="text-2xl font-bold text-gray-900">Messaging</h1><p className="mt-1 text-sm text-gray-600">Send newsletters, bulk emails, or individual messages.</p></div>
         <div className="flex gap-2"><button onClick={() => newMessage('newsletter')} className="rounded-md border border-blue-300 px-3 py-2 text-sm font-semibold text-blue-700">New newsletter</button><button onClick={() => newMessage('bulk_email')} className="rounded-md border border-blue-300 px-3 py-2 text-sm font-semibold text-blue-700">New bulk email</button><button onClick={() => newMessage('individual')} className="rounded-md border border-blue-300 px-3 py-2 text-sm font-semibold text-blue-700">New individual email</button></div>
       </div>
+      <div className="mt-4 rounded-lg border border-gray-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-gray-600">Temporary Resend segments are cleaned up automatically after Resend confirms sending is complete. Contacts and broadcast history are kept.</p>
+          <button type="button" disabled={busy} onClick={cleanupSegments} className="rounded-md border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 disabled:opacity-50">Clean up sent segments</button>
+        </div>
+        {message && <p role="status" className="mt-3 text-sm text-blue-800">{message}</p>}
+      </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-[18rem_1fr]">
         <aside className="space-y-6 rounded-lg bg-white p-4 shadow"><div><h2 className="font-semibold text-gray-900">Drafts & scheduled</h2><div className="mt-3 space-y-2">{activeMessages.map(messageButton)}{!activeMessages.length && <p className="py-3 text-sm text-gray-500">No active messages.</p>}</div></div><div className="border-t border-gray-200 pt-5"><h2 className="font-semibold text-gray-900">Sent history</h2><div className="mt-3 space-y-2">{sentMessages.map(messageButton)}{!sentMessages.length && <p className="py-3 text-sm text-gray-500">No sent messages yet.</p>}</div></div></aside>
         <section className="rounded-lg bg-white p-5 shadow">
@@ -168,7 +194,6 @@ export default function AdminNewslettersPage() {
             <label className="block text-sm font-medium text-gray-700">Subject<input value={draft.subject} disabled={!canEdit || busy} onChange={(event) => setDraft({ ...draft, subject: event.target.value })} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-normal" /></label>
             <div><label className="block text-sm font-medium text-gray-700">Body</label><div className="mt-1 overflow-hidden rounded-md border border-gray-300"><EmailRichTextEditor value={draft.html} disabled={!canEdit || busy} onChange={(html) => setDraft({ ...draft, html })} /></div></div>
             <label className="block max-w-sm text-sm font-medium text-gray-700">Schedule send time<input type="datetime-local" value={draft.scheduledAt} disabled={!canEdit || busy} onChange={(event) => setDraft({ ...draft, scheduledAt: event.target.value })} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-normal" /></label>
-            {message && <p className="rounded-md bg-blue-50 p-3 text-sm text-blue-800">{message}</p>}
             {canEdit && <div className="flex flex-wrap gap-2 border-t pt-5"><button onClick={() => save('draft')} disabled={busy} className="rounded-md border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700">Save draft</button><button onClick={() => save('send_now')} disabled={busy} className="rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white">Send Now</button><button onClick={() => save('scheduled')} disabled={busy} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white">Schedule send</button>{selectedMessage?.status === 'draft' && <button onClick={deleteDraft} disabled={busy} className="ml-auto rounded-md border border-red-200 px-4 py-2 text-sm font-semibold text-red-700">Delete draft</button>}</div>}
           </div>}
         </section>

@@ -7,6 +7,7 @@ import { newsletterGroups, newsletters } from '@/lib/schema'
 import { snapshotNewsletterRecipients } from '@/lib/newsletters'
 import { normalizeEmailSpacing, sanitizeEmailHtml } from '@/lib/email-content'
 import { processNewsletterCampaign } from '@/lib/newsletter-broadcasts'
+import { cleanupSentNewsletterSegments } from '@/lib/newsletter-segment-cleanup'
 
 export async function GET() {
   const auth = await getAuthenticatedAdmin('newsletters')
@@ -20,6 +21,9 @@ export async function POST(request: Request) {
     const auth = await getAuthenticatedAdmin('newsletters')
     if ('error' in auth) return NextResponse.json({ error: auth.error }, { status: auth.status })
     const body = await request.json()
+    if (body.action === 'cleanup_segments') {
+      return NextResponse.json(await cleanupSentNewsletterSegments())
+    }
     const now = new Date().toISOString()
     const groupIds: string[] = Array.isArray(body.groupIds) ? Array.from(new Set<string>(body.groupIds.map((groupId: unknown) => String(groupId)))) : []
     const schedule = body.status === 'scheduled'

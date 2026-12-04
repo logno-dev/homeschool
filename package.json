@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "test:queued-jobs": "node scripts/test-queued-jobs.mjs",
+    "test:newsletter-segments": "node scripts/test-newsletter-segment-cleanup.mjs",
     "db:generate": "drizzle-kit generate",
     "db:baseline": "node scripts/baseline-pushed-db.mjs",
     "db:migrate": "drizzle-kit migrate",

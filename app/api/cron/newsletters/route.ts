@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { newsletters } from '@/lib/schema'
 import { processNewsletterCampaign } from '@/lib/newsletter-broadcasts'
+import { cleanupSentNewsletterSegments } from '@/lib/newsletter-segment-cleanup'
 
 function authorized(request: Request) {
   const expected = process.env.CRON_SECRET
@@ -25,5 +26,6 @@ export async function GET(request: Request) {
     if (result === 'sent') sent += 1
   }
 
-  return NextResponse.json({ status: 'completed', campaigns: campaigns.length, prepared, sent })
+  const segmentCleanup = await cleanupSentNewsletterSegments()
+  return NextResponse.json({ status: 'completed', campaigns: campaigns.length, prepared, sent, segmentCleanup })
 }

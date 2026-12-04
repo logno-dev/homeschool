@@ -189,7 +189,7 @@ async function getConfiguredReplyTo(type: EmailType, overrideAlias?: string) {
 
 type BroadcastRecipient = { email: string; firstName: string; lastName: string }
 
-async function resendRequest<T>(path: string, init: RequestInit, idempotencyKey?: string): Promise<T> {
+async function resendRequest<T>(path: string, init: RequestInit, idempotencyKey?: string, allowNotFound = false): Promise<T> {
   const apiKey = process.env.RESEND_API_KEY
   if (!apiKey) throw new Error('RESEND_API_KEY must be configured in the active deployment environment')
   const response = await fetch(`https://api.resend.com${path}`, {
@@ -200,6 +200,7 @@ async function resendRequest<T>(path: string, init: RequestInit, idempotencyKey?
       ...init.headers
     }
   })
+  if (allowNotFound && response.status === 404) return { deleted: true } as T
   if (!response.ok) throw new Error(`Resend Broadcast API failed (${response.status}): ${await response.text()}`)
   return response.json() as Promise<T>
 }
@@ -211,6 +212,10 @@ export async function createNewsletterSegment(newsletterId: string, name: string
     body: JSON.stringify({ name: `${name.slice(0, 80)} (${newsletterId.slice(0, 8)})` })
   }, `dvclc-newsletter-segment-${newsletterId}`)
   return result.id
+}
+
+export async function deleteNewsletterSegment(segmentId: string): Promise<void> {
+  await resendRequest(`/segments/${encodeURIComponent(segmentId)}`, { method: 'DELETE' }, undefined, true)
 }
 
 function csvCell(value: string) {

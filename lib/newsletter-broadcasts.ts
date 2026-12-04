@@ -2,6 +2,7 @@ import { asc, and, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { newsletterRecipients, newsletters } from '@/lib/schema'
 import { createNewsletterBroadcast, createNewsletterContactImport, createNewsletterSegment, getNewsletterBroadcast, getNewsletterContactImport } from '@/lib/email'
+import { cleanupSentNewsletterSegments } from '@/lib/newsletter-segment-cleanup'
 
 export async function processNewsletterCampaign(newsletter: typeof newsletters.$inferSelect, options: { waitForImport?: boolean } = {}): Promise<'pending' | 'prepared' | 'sent' | 'failed'> {
   try {
@@ -37,6 +38,9 @@ export async function processNewsletterCampaign(newsletter: typeof newsletters.$
 
     let segmentId = newsletter.resendSegmentId
     if (!segmentId) {
+      // Reclaim old campaign audiences before consuming another segment slot.
+      // Cleanup failures must not alter the outcome of this send.
+      await cleanupSentNewsletterSegments().catch(error => console.error('Unable to clean up sent newsletter segments:', error))
       segmentId = await createNewsletterSegment(newsletter.id, newsletter.subject || 'DVCLC message')
       await db.update(newsletters).set({ resendSegmentId: segmentId, updatedAt: new Date().toISOString() }).where(eq(newsletters.id, newsletter.id))
     }

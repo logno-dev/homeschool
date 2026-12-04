@@ -5,6 +5,7 @@ import { getConfiguredDateKey } from '@/lib/app-time'
 import { getGradeIncrementSettings, incrementAllStudentGrades, setGradeIncrementDate, setGradeIncrementLastRun } from '@/lib/database'
 import { db } from '@/lib/db'
 import { processNewsletterCampaign } from '@/lib/newsletter-broadcasts'
+import { cleanupSentNewsletterSegments } from '@/lib/newsletter-segment-cleanup'
 import { processDueQueuedJobs } from '@/lib/queued-jobs'
 import { classRegistrations, newsletters, scheduledJobs, volunteerAssignments } from '@/lib/schema'
 import { reconcileTeacherGroupMemberships } from '@/lib/user-groups'
@@ -27,9 +28,12 @@ async function processRegistrationHolds() {
 
 async function processNewsletters() {
   const campaigns = await db.select().from(newsletters).where(inArray(newsletters.status, ['scheduled', 'processing', 'provider_scheduled'])).orderBy(asc(newsletters.scheduledAt))
-  const results = await Promise.all(campaigns.map((campaign) => processNewsletterCampaign(campaign)))
+  const results = []
+  for (const campaign of campaigns) results.push(await processNewsletterCampaign(campaign))
+  const segmentCleanup = await cleanupSentNewsletterSegments()
   return {
     campaigns: campaigns.length,
+    segmentCleanup,
     prepared: results.filter((result) => result === 'prepared' || result === 'sent').length,
     sent: results.filter((result) => result === 'sent').length,
     failed: results.filter((result) => result === 'failed').length
