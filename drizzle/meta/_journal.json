@@ -302,6 +302,13 @@
       "when": 1794182400002,
       "tag": "0070_multiple_class_teachers",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1794182400003,
+      "tag": "0071_fee_adjustment_audit",
+      "breakpoints": true
     }
   ]
 }

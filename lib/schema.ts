@@ -522,11 +522,35 @@ export const familyFeeCredits = sqliteTable('family_fee_credits', {
   familyId: text('family_id').notNull().references(() => families.id, { onDelete: 'cascade' }),
   sourceFeeId: text('source_fee_id').references(() => familySessionFees.id, { onDelete: 'set null' }),
   amount: real('amount').notNull(),
-  status: text('status').notNull().default('available'), // available, applied
+  status: text('status').notNull().default('available'), // available, applied, refunded
   notes: text('notes'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 })
+
+// Append-only admin actions. Snapshots preserve the facts even after later edits.
+export const feeAdjustments = sqliteTable('fee_adjustments', {
+  id: text('id').primaryKey(), // Client request ID for idempotency
+  requestFingerprint: text('request_fingerprint').notNull(),
+  action: text('action').notNull(), // recalculate, credit_issue, credit_refund
+  familyId: text('family_id').notNull(),
+  sessionId: text('session_id'),
+  feeId: text('fee_id'),
+  creditId: text('credit_id'),
+  paymentId: text('payment_id'),
+  amountCents: integer('amount_cents').notNull(),
+  beforeSnapshot: text('before_snapshot').notNull(),
+  afterSnapshot: text('after_snapshot').notNull(),
+  reason: text('reason').notNull(),
+  method: text('method'),
+  reference: text('reference'),
+  effectiveDate: text('effective_date').notNull(),
+  recordedBy: text('recorded_by').notNull(),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => ({
+  familyIdx: index('idx_fee_adjustments_family').on(table.familyId, table.createdAt),
+  refundReferenceUnique: uniqueIndex('idx_fee_adjustments_refund_reference').on(table.method, table.reference).where(sql`${table.action} = 'credit_refund' AND ${table.reference} IS NOT NULL`),
+}))
 
 // Fee payments table (for tracking payment history)
 export const feePayments = sqliteTable('fee_payments', {

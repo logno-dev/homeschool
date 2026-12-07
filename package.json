@@ -9,6 +9,8 @@
     "lint": "next lint",
     "test:queued-jobs": "node scripts/test-queued-jobs.mjs",
     "test:newsletter-segments": "node scripts/test-newsletter-segment-cleanup.mjs",
+    "test:registration-fee-exemptions": "node scripts/test-registration-fee-exemptions.mjs",
+    "test:fee-adjustments": "node scripts/test-fee-adjustments.mjs",
     "db:generate": "drizzle-kit generate",
     "db:baseline": "node scripts/baseline-pushed-db.mjs",
     "db:migrate": "drizzle-kit migrate",

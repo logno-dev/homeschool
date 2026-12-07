@@ -5,7 +5,7 @@ import { children, classRegistrations, classTeachingRequests, familyClassCharges
 
 export type FeeTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
-export async function syncClassCharges(sessionId: string, familyId: string, tx: FeeTransaction) {
+async function planClassCharges(sessionId: string, familyId: string, tx: Pick<FeeTransaction, 'select'>) {
   const registrations = await tx.select({
     childId: classRegistrations.childId,
     childName: children.firstName,
@@ -20,6 +20,7 @@ export async function syncClassCharges(sessionId: string, familyId: string, tx: 
   const now = new Date().toISOString()
   const existing = await tx.select().from(familyClassCharges).where(and(eq(familyClassCharges.sessionId, sessionId), eq(familyClassCharges.familyId, familyId)))
   const active = new Set<string>()
+  const additions: (typeof familyClassCharges.$inferInsert)[] = []
   for (const registration of registrations) {
     const id = `${sessionId}:${familyId}:${registration.childId}:${registration.classId}`
     if (active.has(id)) continue
@@ -31,7 +32,7 @@ export async function syncClassCharges(sessionId: string, familyId: string, tx: 
       if (previous.every((charge) => charge.status !== 'active')) {
         const retained = previous.reduce((sum, charge) => sum + (charge.billingTreatment === 'already_removed' ? 0 : charge.amountCents - charge.refundedCents), 0)
         const extra = Math.max(0, Math.round((registration.amount || 0) * 100) - retained)
-        if (extra > 0) await tx.insert(familyClassCharges).values({
+        if (extra > 0) additions.push({
           id: randomUUID(), sessionId, familyId, childId: registration.childId,
           classTeachingRequestId: registration.classId, childName: registration.childName,
           className: registration.className, amountCents: extra, createdAt: now, updatedAt: now
@@ -39,19 +40,32 @@ export async function syncClassCharges(sessionId: string, familyId: string, tx: 
       }
       continue
     }
-    await tx.insert(familyClassCharges).values({
+    additions.push({
       id, sessionId, familyId, childId: registration.childId,
       classTeachingRequestId: registration.classId, childName: registration.childName,
       className: registration.className, amountCents: Math.round((registration.amount || 0) * 100),
       createdAt: now, updatedAt: now
-    }).onConflictDoNothing()
+    })
   }
-  const charges = await tx.select().from(familyClassCharges).where(and(eq(familyClassCharges.sessionId, sessionId), eq(familyClassCharges.familyId, familyId)))
-  for (const charge of charges) {
+  return { existing, additions, active, now }
+}
+
+// Use the same ledger rules as persistence, without creating charges during a preview.
+export async function previewClassCharges(sessionId: string, familyId: string, tx: Pick<FeeTransaction, 'select'>) {
+  const { existing, additions } = await planClassCharges(sessionId, familyId, tx)
+  return (existing.reduce((sum, charge) => sum + (charge.billingTreatment === 'already_removed' ? 0 : charge.amountCents - charge.refundedCents), 0)
+    + additions.reduce((sum, charge) => sum + charge.amountCents, 0)) / 100
+}
+
+export async function syncClassCharges(sessionId: string, familyId: string, tx: FeeTransaction) {
+  const { existing, additions, active, now } = await planClassCharges(sessionId, familyId, tx)
+  for (const charge of additions) await tx.insert(familyClassCharges).values(charge).onConflictDoNothing()
+  for (const charge of existing) {
     if (charge.billingTreatment === 'already_removed') continue
     const key = `${sessionId}:${familyId}:${charge.childId}:${charge.classTeachingRequestId}`
     const status = active.has(key) ? 'active' : charge.status === 'active' ? 'review' : charge.status
     if (status !== charge.status) await tx.update(familyClassCharges).set({ status, updatedAt: now }).where(eq(familyClassCharges.id, charge.id))
   }
+  const charges = await tx.select().from(familyClassCharges).where(and(eq(familyClassCharges.sessionId, sessionId), eq(familyClassCharges.familyId, familyId)))
   return charges.reduce((sum, charge) => sum + (charge.billingTreatment === 'already_removed' ? 0 : charge.amountCents - charge.refundedCents), 0) / 100
 }

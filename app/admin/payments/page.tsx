@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import AdminLayout from '../../components/AdminLayout'
 import SessionOptions from '../../components/SessionOptions'
 import ClassFeeRefunds from '../../components/ClassFeeRefunds'
+import FeeAdjustments from '../../components/FeeAdjustments'
 
 interface PaymentData {
   id: string
@@ -207,7 +208,7 @@ export default function PaymentsPage() {
   const [outstandingBalance, setOutstandingBalance] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<'family' | 'classFees' | 'reimbursements' | 'documents' | 'refunds'>('family')
+  const [activeTab, setActiveTab] = useState<'family' | 'classFees' | 'reimbursements' | 'documents' | 'refunds' | 'adjustments'>('family')
   const [billingDocuments, setBillingDocuments] = useState<BillingDocument[]>([])
   const [classFeeSummaries, setClassFeeSummaries] = useState<ClassFeeSummary[]>([])
   const [reimbursements, setReimbursements] = useState<TeacherReimbursement[]>([])
@@ -265,9 +266,9 @@ export default function PaymentsPage() {
     fetchOverpayments()
   }, [user, authLoading, router])
 
-  const fetchPayments = async () => {
+  const fetchPayments = async (showLoading = true) => {
     try {
-      setLoading(true)
+      if (showLoading) setLoading(true)
       const response = await fetch('/api/admin/payments')
       if (!response.ok) {
         throw new Error('Failed to fetch payments')
@@ -686,6 +687,7 @@ export default function PaymentsPage() {
             </button>
             <button type="button" onClick={() => setActiveTab('documents')} className={`px-4 py-2 rounded-md text-sm font-medium border ${activeTab === 'documents' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}>Billing Documents</button>
             <button type="button" onClick={() => setActiveTab('refunds')} className={`px-4 py-2 rounded-md text-sm font-medium border ${activeTab === 'refunds' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}>Class Refunds</button>
+            <button type="button" onClick={() => setActiveTab('adjustments')} className={`px-4 py-2 rounded-md text-sm font-medium border ${activeTab === 'adjustments' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}>Fee Adjustments & Credits</button>
           </div>
         </div>
 
@@ -695,6 +697,11 @@ export default function PaymentsPage() {
           </div>
         )}
 
+        {activeTab === 'adjustments' && <FeeAdjustments onRecorded={() => {
+          void fetchPayments(false)
+          void fetchOverpayments()
+          void fetchClassFeeSummaries()
+        }} />}
         {activeTab === 'family' && (
           <>
             {overpayments.length > 0 && <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-6"><h2 className="text-lg font-semibold text-amber-900">Unresolved Family Overpayments</h2><p className="mt-1 text-sm text-amber-800">Issue a cash or wire refund. The adjustment is recorded in payment history and cannot be processed twice.</p><div className="mt-4 space-y-3">{overpayments.map((overpayment) => <div key={overpayment.feeId} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-white p-3"><div className="text-sm text-gray-700"><span className="font-medium">{overpayment.familyName}</span> · {overpayment.sessionName} · <span className="font-semibold">{formatCurrency(overpayment.amount)}</span></div><div className="flex gap-2"><button type="button" onClick={() => refundOverpayment(overpayment, 'cash')} className="rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700">Refund Cash</button><button type="button" onClick={() => refundOverpayment(overpayment, 'wire')} className="rounded-md bg-purple-600 px-3 py-2 text-xs font-medium text-white hover:bg-purple-700">Refund Wire</button></div></div>)}</div></div>}
