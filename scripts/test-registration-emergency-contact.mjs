@@ -71,6 +71,19 @@ assert.deepEqual(submitted.emergencyContact, { name: 'Saved Contact', phone: '(5
 await submit({ emergencyContact: contact })
 assert.deepEqual(submitted.emergencyContact, contact, 'New contact details should override saved details')
 
+const teachingRows = ['student_teacher', 'student_co_teacher'].map(role => ({
+  registration: { childId: role, scheduleId: 'teaching-schedule', status: 'registered', role },
+  schedule: { period: 'third' }, classTeachingRequest: { className: 'Student-led class' }, classroom: { name: 'Room' }
+}))
+status.classRegistrations = teachingRows
+await submit({ emergencyContact: contact })
+assert.equal(submitted.registrations.length, 1, 'Automatic student teaching entries must not be resubmitted as enrollments')
+assert.equal(submitted.registrations[0].childId, 'child', 'Regular held enrollments must still be submitted')
+
+status.heldClassRegistrations = []
+await submit({})
+assert.deepEqual(submitted.registrations, [], 'A student-teacher-only family must be able to finish registration without enrolling the teacher')
+
 console.log('Registration emergency contact rendering and resume submission passed.')
 
 // Exercise cart submission with persisted hook state, without a browser.

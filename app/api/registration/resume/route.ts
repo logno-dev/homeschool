@@ -16,10 +16,14 @@ export async function POST(request: Request) {
     // Reconstruct the submission from this family's persisted selections only.
     // Confirmed entries take precedence over any duplicate cart holds.
     const classRows = [...status.heldClassRegistrations, ...status.classRegistrations]
-    const classes = new Map(classRows.map(row => [`${row.registration.childId}:${row.registration.scheduleId}`, row]))
+    // Student teaching entries are synthesized for schedule display, not
+    // enrollments to submit. Resubmitting them triggers a child-period conflict.
+    const classes = new Map(classRows
+      .filter(row => !['student_teacher', 'student_co_teacher'].includes((row.registration as { role?: string }).role || ''))
+      .map(row => [`${row.registration.childId}:${row.registration.scheduleId}`, row]))
     const volunteerRows = [...status.heldVolunteerAssignments, ...status.volunteerAssignments]
     const volunteers = new Map(volunteerRows.map(row => [`${row.assignment.guardianId}:${row.assignment.period}:${row.assignment.volunteerType}:${row.assignment.scheduleId || row.assignment.volunteerJobId}`, row]))
-    if (!classes.size && !volunteers.size && !status.existingVolunteerCoverage.length) return NextResponse.json({ error: 'No saved selections remain. Please select your classes and volunteer jobs again.' }, { status: 400 })
+    if (!classRows.length && !volunteers.size && !status.existingVolunteerCoverage.length) return NextResponse.json({ error: 'No saved selections remain. Please select your classes and volunteer jobs again.' }, { status: 400 })
     const emergency = classRows.find(row => row.registration.emergencyContact && row.registration.emergencyPhone)
     return await submitRegistration(new Request(request.url, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
