@@ -7,7 +7,7 @@ export async function POST(request: Request) {
   const auth = await getAuthenticatedUserSession()
   if ('error' in auth) return NextResponse.json({ error: auth.error }, { status: auth.status })
   try {
-    const { sessionId } = await request.json()
+    const { sessionId, emergencyContact } = await request.json()
     if (typeof sessionId !== 'string' || !sessionId) return NextResponse.json({ error: 'Session is required' }, { status: 400 })
     const status = await getRegistrationStatus(sessionId, auth.session.user.id)
     if (status.registrationState === 'completed') return NextResponse.json({ success: true })
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
           scheduleId: row.assignment.scheduleId || undefined, volunteerJobId: row.assignment.volunteerJobId || undefined,
           className: row.classTeachingRequest?.className, jobTitle: row.volunteerJob?.title, guardianName: ''
         })),
-        emergencyContact: { name: emergency?.registration.emergencyContact || '', phone: emergency?.registration.emergencyPhone || '' }
+        emergencyContact: emergencyContact ?? { name: emergency?.registration.emergencyContact || '', phone: emergency?.registration.emergencyPhone || '' }
       })
     }))
   } catch (error) {

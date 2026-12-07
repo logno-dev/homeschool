@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRegistration } from './RegistrationContext'
 import { useToast } from './ToastContainer'
-import { formatPhoneNumber, isValidPhoneNumber, PHONE_PATTERN } from '@/lib/phone'
+import { isValidPhoneNumber } from '@/lib/phone'
+import RegistrationEmergencyContact, { type EmergencyContact } from './RegistrationEmergencyContact'
 import Modal from './Modal'
 import { PaymentForm } from './PaymentForm'
 
@@ -29,11 +30,6 @@ interface RegistrationCartProps {
   modifyRegistration?: boolean
   preserveAdminOverride?: boolean
   initialEmergencyContact?: EmergencyContact
-}
-
-interface EmergencyContact {
-  name: string
-  phone: string
 }
 
 export default function RegistrationCart({ sessionId, children, costBreakdown, modifyRegistration = false, preserveAdminOverride = false, initialEmergencyContact = { name: '', phone: '' } }: RegistrationCartProps) {
@@ -465,35 +461,7 @@ export default function RegistrationCart({ sessionId, children, costBreakdown, m
 
           {/* Family emergency contact */}
           {registeredChildren.length > 0 && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
-              <h3 className="font-semibold text-amber-900 mb-1">Family Emergency Contact</h3>
-              <p className="mb-4 text-sm text-amber-800">Provide one <span className="underline font-bold">OFFSITE</span> emergency contact name and phone number for your family. This applies to all children in this session.</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Emergency contact name *</label>
-                  <input
-                    type="text"
-                    value={emergencyContact.name}
-                    onChange={(event) => setEmergencyContact((current) => ({ ...current, name: event.target.value }))}
-                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900"
-                    placeholder="Name"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Emergency contact phone *</label>
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    pattern={PHONE_PATTERN}
-                    maxLength={14}
-                    value={emergencyContact.phone}
-                    onChange={(event) => setEmergencyContact((current) => ({ ...current, phone: formatPhoneNumber(event.target.value) }))}
-                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900"
-                    placeholder="Phone number"
-                  />
-                </div>
-              </div>
-            </div>
+            <RegistrationEmergencyContact value={emergencyContact} onChange={setEmergencyContact} />
           )}
 
           {/* Conflicts Display */}

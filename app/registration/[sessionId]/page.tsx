@@ -223,7 +223,11 @@ export default async function RegistrationPage({ params, searchParams }: { param
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-5">
               <h2 className="font-semibold text-amber-900">Your registration was not fully completed</h2>
               <p className="mt-2 text-sm text-amber-800">Your saved classes and volunteer selections are shown below. Complete registration to confirm any remaining reserved volunteer spots and generate your session fees.</p>
-              <ResumeRegistration sessionId={sessionId} />
+              <ResumeRegistration
+                sessionId={sessionId}
+                requiresEmergencyContact={classSelections.some(entry => entry.registration.status !== 'waitlisted')}
+                initialEmergencyContact={editableEmergencyContact}
+              />
               <Link href={`/registration/${sessionId}?modify=1`} className="mt-3 inline-block text-sm font-medium text-blue-700 underline">Review or change selections</Link>
             </div>
             <ReadonlyScheduleView sessionId={sessionId} sessionInfo={classSessionInfo}
