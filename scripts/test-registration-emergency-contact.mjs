@@ -7,13 +7,13 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 const require = createRequire(import.meta.url)
-function load(path, mocks = {}) {
+function load(path, mocks = {}, globals = {}) {
   const { outputText } = ts.transpileModule(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX }
   })
   const module = { exports: {} }
   vm.runInNewContext(outputText, {
-    module, exports: module.exports, Request, console,
+    module, exports: module.exports, Request, console, ...globals,
     require: name => Object.hasOwn(mocks, name) ? mocks[name] : require(name)
   })
   return module.exports
@@ -72,3 +72,69 @@ await submit({ emergencyContact: contact })
 assert.deepEqual(submitted.emergencyContact, contact, 'New contact details should override saved details')
 
 console.log('Registration emergency contact rendering and resume submission passed.')
+
+// Exercise cart submission with persisted hook state, without a browser.
+const states = []
+let cursor = 0
+let responseBody
+let responseStatus
+let toast
+const context = {
+  pendingRegistrations: [{ childId: 'child', scheduleId: 'schedule', className: 'Class', period: 'first' }],
+  pendingVolunteerAssignments: [],
+  conflicts: [{ type: 'class', message: 'Previous conflict' }],
+  getTotalPendingRegistrations: () => 1,
+  getVolunteerRequirements: () => ({ requiredHours: 1, fulfilledHours: 1, periodsWithStudents: ['first'] }),
+  isVolunteerRequirementsMet: () => true,
+  setConflicts: value => { context.conflicts = value }
+}
+const Cart = load('app/components/RegistrationCart.tsx', {
+  react: {
+    useState: initial => {
+      const index = cursor++
+      if (!(index in states)) states[index] = initial
+      return [states[index], value => { states[index] = typeof value === 'function' ? value(states[index]) : value }]
+    },
+    useRef: value => ({ current: value }),
+    useEffect: () => {}
+  },
+  './RegistrationContext': { useRegistration: () => context },
+  './ToastContainer': { useToast: () => ({ showSuccess: () => {}, showError: (title, message) => { toast = { title, message } } }) },
+  '@/lib/phone': phone,
+  './RegistrationEmergencyContact': contactFields,
+  './Modal': { default: ({ isOpen, children }) => isOpen ? children : null, __esModule: true },
+  './PaymentForm': { PaymentForm: () => null }
+}, {
+  fetch: async () => ({ status: responseStatus, ok: false, json: async () => responseBody })
+}).default
+
+function renderCart() {
+  cursor = 0
+  return Cart({ sessionId: 'session', children: [], initialEmergencyContact: contact })
+}
+function findButton(element, text) {
+  if (!element || typeof element !== 'object') return
+  if (element.type === 'button' && JSON.stringify(element.props.children).includes(text)) return element
+  for (const child of [element.props?.children].flat(Infinity)) {
+    const match = findButton(child, text)
+    if (match) return match
+  }
+}
+
+const openCart = renderCart().props.children.find(element => element?.props?.className?.includes('fixed bottom'))
+openCart.props.children.props.onClick()
+let submitButton = findButton(renderCart(), 'Submit Registration')
+assert.equal(submitButton.props.disabled, false, 'A previous conflict must not permanently disable submission')
+responseStatus = 400
+responseBody = { error: 'Emergency contact name and phone are required for the family' }
+await submitButton.props.onClick()
+assert.equal(toast.title, 'Registration failed', 'Generic 400 errors are not volunteer requirement failures')
+assert.equal(toast.message, responseBody.error)
+assert.match(renderToStaticMarkup(renderCart()), /role="alert"[^>]*>Emergency contact name and phone are required/)
+
+responseStatus = 409
+responseBody = { conflicts: [{ type: 'class', message: 'The selected class is full.' }] }
+await findButton(renderCart(), 'Submit Registration').props.onClick()
+assert.match(renderToStaticMarkup(renderCart()), /The selected class is full\./)
+assert.equal(findButton(renderCart(), 'Submit Registration').props.disabled, false)
+console.log('Cart server errors remain visible and conflict submissions can be retried.')

@@ -53,6 +53,7 @@ export default function RegistrationCart({ sessionId, children, costBreakdown, m
   })
   const [showCart, setShowCart] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [submissionError, setSubmissionError] = useState('')
   const [showOverpaymentModal, setShowOverpaymentModal] = useState(false)
   const [resolvingOverpayment, setResolvingOverpayment] = useState(false)
   const [showAdminOverrideModal, setShowAdminOverrideModal] = useState(false)
@@ -110,18 +111,23 @@ export default function RegistrationCart({ sessionId, children, costBreakdown, m
   }
 
   const submitAllRegistrations = async (requestAdminOverride = false) => {
+    setSubmissionError('')
+    const reportError = (title: string, message: string) => {
+      setSubmissionError(message)
+      showError(title, message)
+    }
     if (!modifyRegistration && pendingRegistrations.length === 0 && pendingVolunteerAssignments.length === 0) {
-      showError('No registrations to submit', 'Please select some classes first.')
+      reportError('No registrations to submit', 'Please select some classes first.')
       return
     }
 
     const registeredChildIds = Array.from(new Set(pendingRegistrations.filter((registration) => registration.status !== 'waitlisted').map((registration) => registration.childId)))
     if (registeredChildIds.length > 0 && (!emergencyContact.name.trim() || !emergencyContact.phone.trim())) {
-      showError('Emergency contact required', 'Please provide one emergency contact name and phone number for your family.')
+      reportError('Emergency contact required', 'Please provide one emergency contact name and phone number for your family.')
       return
     }
     if (registeredChildIds.length > 0 && !isValidPhoneNumber(emergencyContact.phone)) {
-      showError('Invalid phone number', 'Use the format (555) 123-4567.')
+      reportError('Invalid phone number', 'Use the format (555) 123-4567.')
       return
     }
 
@@ -153,11 +159,12 @@ export default function RegistrationCart({ sessionId, children, costBreakdown, m
       if (response.status === 409) {
         // Path 2: Conflicts detected
         setConflicts(result.conflicts || [])
-        showError('Registration Conflicts', 'Some classes or volunteer spots are no longer available. Please review the highlighted conflicts.')
+        const details = (result.conflicts || []).map((conflict: { message?: string }) => conflict.message).filter(Boolean).join(' ')
+        reportError('Registration Conflicts', details || result.error || result.message || 'Some classes or volunteer spots are no longer available. Please review your selections and try again.')
         return
       }
 
-      if (response.status === 400 && (!result.volunteerRequirementsMet || result.canRequestOverride)) {
+      if (response.status === 400 && (result.volunteerRequirementsMet === false || result.canRequestOverride === true)) {
         // Path 3: Volunteer requirements not met
         if (result.requiredHours !== undefined && result.fulfilledHours !== undefined) {
           setVolunteerHoursInfo({
@@ -185,13 +192,13 @@ export default function RegistrationCart({ sessionId, children, costBreakdown, m
           setCanRequestOverride(true)
           setShowAdminOverrideModal(true)
         } else {
-          showError('Volunteer requirements not met', result.message)
+          reportError('Volunteer requirements not met', result.message || 'Please review your volunteer assignments before submitting again.')
         }
         return
       }
 
       if (!response.ok) {
-        throw new Error(result.error || 'Registration failed')
+        throw new Error(result.error || result.message || `Registration failed (HTTP ${response.status}). Please try again or contact DVCLC.`)
       }
 
       // Path 1: Success or Admin Override Requested
@@ -216,7 +223,7 @@ export default function RegistrationCart({ sessionId, children, costBreakdown, m
 
     } catch (error) {
       console.error('Error submitting registrations:', error)
-      showError('Registration failed', error instanceof Error ? error.message : 'Unknown error occurred')
+      reportError('Registration failed', error instanceof Error ? error.message : 'Unknown error occurred')
     } finally {
       setSubmitting(false)
     }
@@ -637,6 +644,7 @@ export default function RegistrationCart({ sessionId, children, costBreakdown, m
           )}
 
           {/* Action Buttons */}
+          {submissionError && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{submissionError}</p>}
           <div className="flex flex-col gap-3 pt-4 border-t sm:flex-row sm:items-center sm:justify-between">
             <button
               onClick={async () => {
@@ -665,7 +673,7 @@ export default function RegistrationCart({ sessionId, children, costBreakdown, m
               ) : (
                 <button
                   onClick={() => submitAllRegistrations()}
-                  disabled={submitting || (!modifyRegistration && totalItems === 0) || conflicts.length > 0}
+                  disabled={submitting || (!modifyRegistration && totalItems === 0)}
                   className="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors w-full sm:w-auto"
                 >
                   {submitting ? 'Submitting...' : `${modifyRegistration ? 'Save Registration Changes' : 'Submit Registration'} (${totalItems} items)`}
@@ -801,6 +809,7 @@ export default function RegistrationCart({ sessionId, children, costBreakdown, m
             />
           </div>
 
+          {submissionError && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{submissionError}</p>}
           <div className="flex justify-end space-x-3 pt-4 border-t">
             <button
               onClick={() => setShowAdminOverrideModal(false)}
