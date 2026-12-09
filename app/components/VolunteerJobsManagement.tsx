@@ -277,7 +277,7 @@ export function VolunteerJobsManagement() {
               <input type="checkbox" checked={formData.isLastResort} onChange={(event) => setFormData({ ...formData, isLastResort: event.target.checked })} className="mt-1" />
               <span>
                 <span className="block text-sm font-semibold text-gray-900">Last resort job</span>
-                <span className="block text-sm text-gray-600">For each hour, this job remains locked until every position in the other hour-based jobs is filled.</span>
+                <span className="block text-sm text-gray-600">For each guardian and hour, this job remains locked until the other hour-based jobs that guardian can sign up for are filled. Restricted jobs unavailable to that guardian do not block it.</span>
               </span>
             </label>}
 

@@ -15,6 +15,7 @@ import {
 import { and, eq, or, gt, inArray, isNotNull } from 'drizzle-orm'
 import { getVisibleVolunteerJobs } from '@/lib/volunteer-job-access'
 import { getClassTeachingAssignmentMaps } from '@/lib/class-teaching-assignments'
+import { isLastResortOpenForGuardian } from '@/lib/volunteer-openings'
 
 export async function getRegistrationSchedules(sessionId: string, viewerUserId?: string) {
   await ensureSessionClassrooms(sessionId)
@@ -302,15 +303,30 @@ export async function getRegistrationSchedules(sessionId: string, viewerUserId?:
   }, {} as Record<string, number>)
 
   const regularPeriodJobs = sessionJobs.filter(job => normalizeJobType(job.jobType || job.fallbackJobType) === 'period_based' && !job.isLastResort)
-  const lastResortOpenPeriods = Object.fromEntries(['first', 'second', 'third'].map(period => [
-    period,
-    regularPeriodJobs.every(job => (volunteerJobAssignmentCounts[`${job.sessionVolunteerJobId}:${period}`] || 0) >= job.quantityAvailable),
-  ]))
+  const withLastResortAvailability = (job: typeof periodBasedJobs[number]) => {
+    if (!job.isLastResort) return job
+    const lastResortEligibleGuardianIds = Object.fromEntries(['first', 'second', 'third'].map(period => [
+      period,
+      job.eligibleGuardianIds.filter(guardianId => isLastResortOpenForGuardian(guardianId, regularPeriodJobs.map(regular => ({
+        quantityAvailable: regular.quantityAvailable,
+        occupied: volunteerJobAssignmentCounts[`${regular.sessionVolunteerJobId}:${period}`] || 0,
+        eligibleGuardianIds: visibleJobs.get(regular.id) || []
+      }))))
+    ]))
+    return {
+      ...job, lastResortEligibleGuardianIds,
+      lastResortOpenPeriods: Object.fromEntries(Object.entries(lastResortEligibleGuardianIds).map(([period, guardianIds]) => [period, guardianIds.length > 0]))
+    }
+  }
+  // Keep all counts internally for eligibility-specific fallback checks, but
+  // do not expose identifiers/counts for jobs hidden from this viewer.
+  const visibleSessionJobIds = new Set(eligibleSessionJobs.map(job => job.sessionVolunteerJobId))
 
   return {
     schedules: enhancedSchedules,
-    volunteerJobs: periodBasedJobs.map(job => ({ ...job, lastResortOpenPeriods: job.isLastResort ? lastResortOpenPeriods : undefined })),
+    volunteerJobs: periodBasedJobs.map(withLastResortAvailability),
     nonPeriodVolunteerJobs: nonPeriodJobs,
-    volunteerJobAssignmentCounts
+    volunteerJobAssignmentCounts: Object.fromEntries(Object.entries(volunteerJobAssignmentCounts)
+      .filter(([key]) => visibleSessionJobIds.has(key.slice(0, key.lastIndexOf(':')))))
   }
 }

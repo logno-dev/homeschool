@@ -345,13 +345,13 @@ async function validateRegistration(
     }
 
     if (assignment.volunteerJobId && assignment.volunteerType === 'volunteer_job') {
-      if (!await isLastResortVolunteerJobOpen(assignment.volunteerJobId, sessionId, normalizedPeriod, db, excludeFamilyId)) {
+      if (!await isLastResortVolunteerJobOpen(assignment.volunteerJobId, sessionId, normalizedPeriod, db, excludeFamilyId, { viewerUserId: guardianId, guardianId: assignment.guardianId })) {
         conflicts.push({
           type: 'volunteer_unavailable',
           volunteerJobId: assignment.volunteerJobId,
           period: normalizedPeriod,
           jobTitle: assignment.jobTitle,
-          message: `"${assignment.jobTitle || 'Last resort volunteer job'}" opens after all other volunteer jobs for this hour are filled`,
+          message: `"${assignment.jobTitle || 'Last resort volunteer job'}" opens after the other volunteer jobs available to this guardian for this hour are filled`,
         })
       }
       const sessionJob = await db
@@ -712,7 +712,7 @@ export async function POST(request: Request) {
               assignment.scheduleId ? eq(volunteerAssignments.scheduleId, assignment.scheduleId) : eq(volunteerAssignments.volunteerJobId, assignment.volunteerJobId!),
               eq(volunteerAssignments.status, 'hold')
             )).limit(1)
-            if (assignment.volunteerType === 'volunteer_job' && !existingHold && !await isLastResortVolunteerJobOpen(assignment.volunteerJobId!, sessionId, normalizePeriod(assignment.period), tx, familyId)) throw new Error('A last resort job is no longer open because another volunteer job has availability.')
+            if (assignment.volunteerType === 'volunteer_job' && !existingHold && !await isLastResortVolunteerJobOpen(assignment.volunteerJobId!, sessionId, normalizePeriod(assignment.period), tx, familyId, { viewerUserId: session.user.id, guardianId: assignment.guardianId })) throw new Error('A last resort job is no longer open because another eligible volunteer job has availability.')
             if (existingHold) {
               await tx.update(volunteerAssignments).set({
                 status: 'pending',
@@ -1078,7 +1078,7 @@ export async function POST(request: Request) {
         }
 
         if (assignment.volunteerType === 'volunteer_job' && !await canSignUpForVolunteerJob(assignment.volunteerJobId!, sessionId, session.user.id, assignment.guardianId, tx)) throw new Error('A volunteer job is no longer available for this user and guardian.')
-        if (assignment.volunteerType === 'volunteer_job' && !hasOwnVolunteerJobHold && !await isLastResortVolunteerJobOpen(assignment.volunteerJobId!, sessionId, normalizedPeriod, tx, familyId)) throw new Error('A last resort job is no longer open because another volunteer job has availability.')
+        if (assignment.volunteerType === 'volunteer_job' && !hasOwnVolunteerJobHold && !await isLastResortVolunteerJobOpen(assignment.volunteerJobId!, sessionId, normalizedPeriod, tx, familyId, { viewerUserId: session.user.id, guardianId: assignment.guardianId })) throw new Error('A last resort job is no longer open because another eligible volunteer job has availability.')
 
         // Handle class-based volunteer assignments (teacher, helper, co_teacher)
         if (assignment.scheduleId && assignment.volunteerType !== 'volunteer_job') {

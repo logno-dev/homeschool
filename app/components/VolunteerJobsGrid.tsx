@@ -14,6 +14,7 @@ interface VolunteerJob {
   jobType: string
   isLastResort: boolean
   lastResortOpenPeriods?: Record<string, boolean>
+  lastResortEligibleGuardianIds?: Record<string, string[]>
   isActive: boolean
   eligibleGuardianIds?: string[]
 }
@@ -51,9 +52,14 @@ export default function VolunteerJobsGrid({ volunteerJobs, guardians, schedules 
   const [selectedPeriod, setSelectedPeriod] = useState<string>('')
   const [showVolunteerModal, setShowVolunteerModal] = useState(false)
   useEffect(() => {
-    if (selectedJob && !volunteerJobs.some(job => job.id === selectedJob.id)) {
-      setSelectedJob(null)
-      setShowVolunteerModal(false)
+    if (selectedJob) {
+      const latest = volunteerJobs.find(job => job.id === selectedJob.id)
+      if (!latest) {
+        setSelectedJob(null)
+        setShowVolunteerModal(false)
+      } else if (latest !== selectedJob) {
+        setSelectedJob(latest)
+      }
     }
   }, [volunteerJobs, selectedJob])
 
@@ -174,7 +180,7 @@ export default function VolunteerJobsGrid({ volunteerJobs, guardians, schedules 
                             ) : isLocked ? (
                               <div className="text-center">
                                 <div className="text-sm font-medium text-amber-800">Locked</div>
-                                <div className="text-xs text-amber-700">Opens when other jobs fill</div>
+                                <div className="text-xs text-amber-700">Opens when eligible jobs fill</div>
                               </div>
                             ) : availableSpots > 0 ? (
                               <div className="text-center">
@@ -254,7 +260,7 @@ export default function VolunteerJobsGrid({ volunteerJobs, guardians, schedules 
                           ) : isLocked ? (
                             <div className="text-center">
                               <div className="text-base font-medium text-amber-800 mb-1">Locked</div>
-                              <div className="text-sm text-amber-700">Opens when all other jobs for this hour are filled</div>
+                              <div className="text-sm text-amber-700">Opens when the other jobs available to your guardians for this hour are filled</div>
                             </div>
                           ) : availableSpots > 0 ? (
                             <div className="text-center">
@@ -313,6 +319,7 @@ export default function VolunteerJobsGrid({ volunteerJobs, guardians, schedules 
               {guardians && guardians
                 .filter(guardian => {
                   if (selectedJob.eligibleGuardianIds && !selectedJob.eligibleGuardianIds.includes(guardian.id)) return false
+                  if (selectedJob.isLastResort && selectedJob.lastResortEligibleGuardianIds && !selectedJob.lastResortEligibleGuardianIds[selectedPeriod]?.includes(guardian.id)) return false
                   const currentAssignment = getVolunteerAssignmentForPeriod(selectedPeriod)
                   return !currentAssignment || currentAssignment.guardianId !== guardian.id
                 })
@@ -352,6 +359,7 @@ export default function VolunteerJobsGrid({ volunteerJobs, guardians, schedules 
               
               {(!guardians || guardians.filter(guardian => {
                 if (selectedJob.eligibleGuardianIds && !selectedJob.eligibleGuardianIds.includes(guardian.id)) return false
+                if (selectedJob.isLastResort && selectedJob.lastResortEligibleGuardianIds && !selectedJob.lastResortEligibleGuardianIds[selectedPeriod]?.includes(guardian.id)) return false
                 const currentAssignment = getVolunteerAssignmentForPeriod(selectedPeriod)
                 return !currentAssignment || currentAssignment.guardianId !== guardian.id
               }).length === 0) && (

@@ -93,8 +93,8 @@ export async function POST(request: Request) {
       })
     }
 
-    if (volunteerType === 'volunteer_job' && !await isLastResortVolunteerJobOpen(volunteerJobId, sessionId, normalizedPeriod)) {
-      return NextResponse.json({ error: 'This last resort job opens after all other volunteer jobs for this hour are filled.' }, { status: 409 })
+    if (volunteerType === 'volunteer_job' && !await isLastResortVolunteerJobOpen(volunteerJobId, sessionId, normalizedPeriod, db, undefined, { viewerUserId: session.user.id, guardianId })) {
+      return NextResponse.json({ error: 'This last resort job opens after the other volunteer jobs available to this guardian for this hour are filled.' }, { status: 409 })
     }
 
     const existingAssignment = await db

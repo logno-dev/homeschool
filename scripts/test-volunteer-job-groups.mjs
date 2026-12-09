@@ -31,7 +31,7 @@ let adminAllowed = true
 const request = body => new Request('http://localhost/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 try {
   const dialect = new SQLiteSyncDialect()
-  for (const table of [schema.guardians, schema.userGroups, schema.userGroupMemberships, schema.volunteerJobs, schema.sessionVolunteerJobs, schema.sessions, schema.schedules, schema.classTeachingRequests, schema.volunteerAssignments, schema.familyRegistrationStatus, schema.familySessionFees, schema.children, schema.classRegistrations, schema.sessionClassrooms]) {
+  for (const table of [schema.guardians, schema.userGroups, schema.userGroupMemberships, schema.volunteerJobs, schema.sessionVolunteerJobs, schema.sessions, schema.schedules, schema.classTeachingRequests, schema.volunteerAssignments, schema.familyRegistrationStatus, schema.familySessionFees, schema.children, schema.classRegistrations, schema.sessionClassrooms, schema.classCoTeachers, schema.classStudentTeachers, schema.familyClassCharges]) {
     const { name, columns } = getTableConfig(table)
     const definitions = columns.filter(column => column.name !== 'allowed_group_ids').map(column => {
       let sql = `"${column.name}" ${column.getSQLType()}${column.primary ? ' PRIMARY KEY' : ''}${column.notNull ? ' NOT NULL' : ''}`
@@ -52,10 +52,17 @@ try {
   await db.insert(schema.userGroups).values([{ id: 'board', name: 'Board', slug: 'board' }, { id: 'teacher', name: 'Teacher', slug: 'teacher' }])
   await db.insert(schema.userGroupMemberships).values([{ id: 'board-member', userId: 'board-user', groupId: 'board' }, { id: 'teacher-member', userId: 'teacher-user', groupId: 'teacher' }])
   await db.insert(schema.sessions).values({ id: 'session', name: 'Test session', startDate: '2026-09-01', endDate: '2026-12-01', registrationStartDate: '2026-09-01', registrationEndDate: '2026-12-01', isActive: true })
-  const baseMocks = { 'server-only': {}, '@/lib/db': { db }, '@/lib/schema': schema, './volunteer-job-groups': pure }
+  const openings = load('lib/volunteer-openings.ts')
+  const baseMocks = {
+    'server-only': {}, '@/lib/db': { db }, '@/lib/schema': schema, './volunteer-job-groups': pure,
+    './volunteer-openings': openings, '@/lib/volunteer-openings': openings
+  }
   const access = load('lib/volunteer-job-access.ts', baseMocks)
   const mocks = {
     ...baseMocks, '@/lib/volunteer-job-access': access, '@/lib/volunteer-job-groups': pure,
+    '@/lib/class-teaching-assignments': load('lib/class-teaching-assignments.ts', baseMocks),
+    '@/lib/class-fee-ledger': load('lib/class-fee-ledger.ts', baseMocks),
+    '@/lib/waitlist': load('lib/waitlist.ts', baseMocks),
     '@/lib/server-auth': {
       getAuthenticatedAdmin: async () => adminAllowed ? { session: { user: { id: viewer, email: `${viewer}@example.com` } } } : { error: 'Forbidden', status: 403 },
       getAuthenticatedUser: async () => ({ user: { id: viewer } }),

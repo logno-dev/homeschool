@@ -3,6 +3,7 @@ import { and, eq, gt, inArray, ne, or } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { volunteerAssignments, volunteerJobs, sessionVolunteerJobs, userGroupMemberships, userGroups, guardians } from '@/lib/schema'
 import { volunteerJobAllowsGroups } from './volunteer-job-groups'
+import { isLastResortOpenForGuardian } from './volunteer-openings'
 
 type JobAccessDatabase = Pick<typeof db, 'select'>
 
@@ -54,7 +55,7 @@ function periodAliases(period: string) {
   }
 }
 
-export async function isLastResortVolunteerJobOpen(jobId: string, sessionId: string, period: string, connection: JobAccessDatabase = db, excludeFamilyId?: string) {
+export async function isLastResortVolunteerJobOpen(jobId: string, sessionId: string, period: string, connection: JobAccessDatabase = db, excludeFamilyId?: string, eligibility?: { viewerUserId: string; guardianId: string }) {
   const [target] = await connection.select({ isLastResort: volunteerJobs.isLastResort })
     .from(volunteerJobs)
     .innerJoin(sessionVolunteerJobs, eq(sessionVolunteerJobs.volunteerJobId, volunteerJobs.id))
@@ -65,6 +66,7 @@ export async function isLastResortVolunteerJobOpen(jobId: string, sessionId: str
   const regularJobs = await connection.select({
     id: volunteerJobs.id,
     quantityAvailable: sessionVolunteerJobs.quantityAvailable,
+    allowedGroupIds: volunteerJobs.allowedGroupIds,
   }).from(sessionVolunteerJobs)
     .innerJoin(volunteerJobs, eq(sessionVolunteerJobs.volunteerJobId, volunteerJobs.id))
     .where(and(
@@ -94,7 +96,15 @@ export async function isLastResortVolunteerJobOpen(jobId: string, sessionId: str
   for (const assignment of assignments) {
     if (assignment.volunteerJobId) counts.set(assignment.volunteerJobId, (counts.get(assignment.volunteerJobId) || 0) + 1)
   }
-  return regularJobs.every(job => (counts.get(job.id) || 0) >= job.quantityAvailable)
+  if (!eligibility) return regularJobs.every(job => (counts.get(job.id) || 0) >= job.quantityAvailable)
+  const groups = await personalGroups([eligibility.viewerUserId, eligibility.guardianId], connection)
+  return isLastResortOpenForGuardian(eligibility.guardianId, regularJobs.map(job => ({
+    quantityAvailable: job.quantityAvailable,
+    occupied: counts.get(job.id) || 0,
+    eligibleGuardianIds: volunteerJobAllowsGroups(job.allowedGroupIds, groups.get(eligibility.viewerUserId) || new Set())
+      && volunteerJobAllowsGroups(job.allowedGroupIds, groups.get(eligibility.guardianId) || new Set())
+      ? [eligibility.guardianId] : []
+  })))
 }
 
 export async function validateVolunteerJobGroups(value: unknown): Promise<string[]> {

@@ -7,6 +7,7 @@ import { useRegistration } from './RegistrationContext'
 import RegistrationCart from './RegistrationCart'
 import VolunteerJobsGrid from './VolunteerJobsGrid'
 import NonPeriodVolunteerJobs from './NonPeriodVolunteerJobs'
+import AvailableVolunteerSlots from './AvailableVolunteerSlots'
 import { isGradeWithinRange } from '@/lib/grades'
 
 interface ClassTeachingRequest {
@@ -284,10 +285,13 @@ export default function RegistrationGrid({
     }
     void checkVersion()
     const interval = setInterval(checkVersion, 10000)
+    const refreshAfterCartChange = () => { void refreshScheduleData() }
+    window.addEventListener('registration-cart-updated', refreshAfterCartChange)
 
     return () => {
       clearInterval(interval)
       source.close()
+      window.removeEventListener('registration-cart-updated', refreshAfterCartChange)
     }
   }, [sessionId])
 
@@ -430,6 +434,13 @@ export default function RegistrationGrid({
 
   return (
     <>
+      <AvailableVolunteerSlots
+        schedules={scheduleData}
+        jobs={periodJobs}
+        guardians={guardians || []}
+        assignmentCounts={jobAssignmentCounts}
+        teachingAssignments={normalizedTeachingAssignments}
+      />
       {/* Desktop Table View - Hidden on mobile */}
       <div className="hidden lg:block bg-white rounded-lg shadow border overflow-hidden">
         <div className="overflow-x-auto">
@@ -491,6 +502,11 @@ export default function RegistrationGrid({
                             <p className="text-xs text-blue-600 mt-1">
                               {getEffectiveAvailableSpots(schedule)} spots available
                             </p>
+                            {schedule.helpersAvailable > 0 && <button type="button" onClick={event => {
+                              event.stopPropagation(); setSelectedClass(schedule); setShowVolunteerSelectionModal(true)
+                            }} className="mt-2 rounded-md bg-green-100 px-2 py-1 text-xs font-semibold text-green-900 hover:bg-green-200">
+                              {schedule.helpersAvailable} helper slot{schedule.helpersAvailable === 1 ? '' : 's'} open
+                            </button>}
                             {getEffectiveAvailableSpots(schedule) <= 0 && (
                               <p className="text-xs text-gray-500 mt-1">
                                 Class full — open for waitlist and volunteers
@@ -574,6 +590,11 @@ export default function RegistrationGrid({
                               <p className="text-blue-600">
                                 <span className="font-medium">Available:</span> {getEffectiveAvailableSpots(schedule)} of {schedule.classTeachingRequest.maxStudents} spots
                               </p>
+                              {schedule.helpersAvailable > 0 && <button type="button" onClick={event => {
+                                event.stopPropagation(); setSelectedClass(schedule); setShowVolunteerSelectionModal(true)
+                              }} className="mt-1 rounded-md bg-green-100 px-3 py-2 text-left text-sm font-semibold text-green-900 hover:bg-green-200">
+                                {schedule.helpersAvailable} helper slot{schedule.helpersAvailable === 1 ? '' : 's'} open — Volunteer
+                              </button>}
                               {getEffectiveAvailableSpots(schedule) <= 0 && (
                                 <p className="text-xs text-gray-500">
                                   Class full — open for waitlist and volunteers

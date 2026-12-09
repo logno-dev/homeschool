@@ -91,6 +91,7 @@ try {
   assert.match((await holdResponse.json()).error, /student teacher/)
 
   const registrationSchedules = load('lib/registration-schedules.ts', {
+    '@/lib/volunteer-openings': load('lib/volunteer-openings.ts'),
     'server-only': {}, '@/lib/db': { db }, '@/lib/schema': schema,
     '@/lib/database': { ensureSessionClassrooms: async () => {}, ensureSessionVolunteerJobs: async () => {} },
     '@/lib/volunteer-job-access': { getVisibleVolunteerJobs: async () => new Map() }
