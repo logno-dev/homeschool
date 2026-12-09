@@ -9,6 +9,7 @@ import ts from 'typescript'
 import { createClient } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
 import { getTableConfig, SQLiteSyncDialect } from 'drizzle-orm/sqlite-core'
+import { eq } from 'drizzle-orm'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
@@ -217,7 +218,117 @@ try {
   assert.equal(childEntries.length, 2)
   assert.equal(childEntries.find(row => row.status === 'waitlisted').waitlistRank, 2)
   assert.equal(childEntries.find(row => row.status === 'registered').schedule.id, 'backup')
+
+  // Exercise initial registration (NOT modify mode) through the real cart
+  // context and the grid's child picker, in both selection orders.
+  const initialHold = load('app/api/registration/holds/class/route.ts', {
+    ...mocks,
+    '@/lib/server-auth': { getAuthenticatedUser: async () => ({ user: { id: 'guardian' } }) },
+    '@/lib/database': { getGuardianById: async () => ({ id: 'guardian', familyId: 'family' }) }
+  }).POST
+  await db.update(schema.classTeachingRequests).set({ maxStudents: 1 }).where(eq(schema.classTeachingRequests.id, 'crochet'))
+  await db.update(schema.classRegistrations).set({ status: 'registered' }).where(eq(schema.classRegistrations.id, 'first-entry'))
+  for (const order of [['waitlisted', 'registered'], ['registered', 'waitlisted']]) {
+    await db.delete(schema.classRegistrations).where(eq(schema.classRegistrations.childId, 'alessandra'))
+    await db.update(schema.familyRegistrationStatus).set({ status: 'approved', adminOverride: true, overriddenBy: 'admin' })
+    const cartStates = []
+    let cartHook = 0
+    const provider = load('app/components/RegistrationContext.tsx', {
+      react: {
+        ...React,
+        useState: initial => {
+          const index = cartHook++
+          if (!(index in cartStates)) cartStates[index] = initial
+          return [cartStates[index], value => { cartStates[index] = typeof value === 'function' ? value(cartStates[index]) : value }]
+        },
+        useCallback: fn => fn, useEffect: () => {}
+      }
+    }, {
+      Event, window: { dispatchEvent: () => {} },
+      fetch: (url, options) => {
+        assert.equal(url, '/api/registration/holds/class')
+        return initialHold(new Request(`http://localhost${url}`, options))
+      }
+    }).RegistrationProvider
+    const context = () => {
+      cartHook = 0
+      return provider({ sessionId: 'session', children: null }).props.value
+    }
+    const gridStates = []
+    let gridHook = 0
+    let currentContext = context()
+    const classes = ['crochet', 'backup'].map(id => ({
+      schedule: { id, sessionId: 'session', period: 'second', status: 'published' },
+      classTeachingRequest: { id, className: id === 'crochet' ? 'Beginner Crochet' : 'Other second-hour class', description: 'Class', gradeRange: 'All Ages', maxStudents: id === 'crochet' ? 1 : 10, helpersNeeded: 1, requiresFee: false },
+      classroom: { id: 'room', name: 'Room 1' }, teacher: { id: null, firstName: 'Staff', lastName: '' },
+      currentRegistrations: id === 'crochet' ? 1 : 0, availableSpots: id === 'crochet' ? 0 : 10, helpersAvailable: 1,
+      roster: id === 'crochet' ? [{ id: 'first', firstName: 'First', lastName: 'Student', grade: '6' }] : [], volunteers: []
+    }))
+    const Grid = load('app/components/RegistrationGrid.tsx', {
+      react: {
+        useState: initial => {
+          const index = gridHook++
+          if (!(index in gridStates)) gridStates[index] = initial
+          return [gridStates[index], value => { gridStates[index] = typeof value === 'function' ? value(gridStates[index]) : value }]
+        },
+        useMemo: fn => fn(), useEffect: () => {}
+      },
+      './RegistrationContext': { useRegistration: () => currentContext },
+      './ToastContainer': { useToast: () => ({ showSuccess: () => {}, showError: (_title, message) => { throw new Error(message) } }) },
+      './Modal': { default: () => null, __esModule: true },
+      './RegistrationCart': { default: () => null, __esModule: true },
+      './VolunteerJobsGrid': { default: () => null, __esModule: true },
+      './NonPeriodVolunteerJobs': { default: () => null, __esModule: true },
+      './AvailableVolunteerSlots': { default: () => null, __esModule: true },
+      '@/lib/grades': { isGradeWithinRange: () => true }
+    }).default
+    const gridProps = {
+      sessionId: 'session', schedules: classes, guardians: [],
+      children: [{ id: 'alessandra', firstName: 'Alessandra', lastName: 'Test', grade: '6', dateOfBirth: '2014-01-01' }],
+      volunteerJobs: [], nonPeriodVolunteerJobs: [], teachingAssignments: []
+    }
+    const renderGrid = () => {
+      gridHook = 0
+      currentContext = context()
+      return Grid(gridProps)
+    }
+    renderGrid()
+    const text = node => {
+      if (typeof node === 'string') return node
+      if (!node || typeof node !== 'object') return ''
+      return [node.props?.children].flat(Infinity).map(text).join('')
+    }
+    for (const status of order) {
+      gridStates[4] = classes.find(item => item.schedule.id === (status === 'waitlisted' ? 'crochet' : 'backup'))
+      gridStates[5] = true
+      const choosing = renderGrid()
+      const action = find(choosing, element => element.type === 'button' && text(element) === (status === 'waitlisted' ? 'Join Waitlist' : 'Add Child to Class'))
+      assert.ok(action)
+      action.props.onClick()
+      const childPicker = renderGrid()
+      const addChild = find(childPicker, element => element.type === 'button' && element.props.children === (status === 'waitlisted' ? 'Add to Waitlist' : 'Add to Cart'))
+      assert.ok(addChild, `The child remains selectable when ${status} is chosen ${order.indexOf(status) === 0 ? 'first' : 'second'}`)
+      await addChild.props.onClick()
+    }
+    const cart = context()
+    assert.equal(cart.pendingRegistrations.length, 2, `Both initial selections remain in the cart (${order.join(' then ')})`)
+    assert.equal(cart.pendingRegistrations.find(row => row.status === 'registered').scheduleId, 'backup')
+    assert.equal(cart.pendingRegistrations.find(row => row.status === 'waitlisted').scheduleId, 'crochet')
+    const checkout = await batch(new Request('http://localhost/api/registration/batch-register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: 'session', registrations: cart.pendingRegistrations, volunteerAssignments: [],
+        emergencyContact: { name: 'Contact', phone: '(555) 123-4567' }
+      })
+    }))
+    assert.equal(checkout.status, 200, JSON.stringify(await checkout.clone().json()))
+    const saved = (await (await api.GET(new Request('http://localhost/api/admin/registrations?sessionId=session'))).json()).registrations.filter(row => row.child.id === 'alessandra')
+    assert.equal(saved.length, 2)
+    assert.equal(saved.find(row => row.status === 'registered').schedule.id, 'backup')
+    assert.equal(saved.find(row => row.status === 'waitlisted').schedule.id, 'crochet')
+  }
   console.log('Admin waitlist refresh, duplicate protection, session-race protection, and same-hour parent registration/waitlist modifications passed.')
+  console.log('Initial registration: waitlist-then-register and register-then-waitlist both remain selectable, persist together in the cart, and submit successfully.')
 } finally {
   client.close()
   rmSync(directory, { recursive: true, force: true })
