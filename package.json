@@ -12,6 +12,7 @@
     "test:registration-fee-exemptions": "node scripts/test-registration-fee-exemptions.mjs",
     "test:fee-adjustments": "node scripts/test-fee-adjustments.mjs",
     "test:volunteer-openings": "node scripts/test-volunteer-openings.mjs",
+    "test:admin-waitlist-refresh": "node scripts/test-admin-waitlist-refresh.mjs",
     "db:generate": "drizzle-kit generate",
     "db:baseline": "node scripts/baseline-pushed-db.mjs",
     "db:migrate": "drizzle-kit migrate",

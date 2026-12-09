@@ -354,7 +354,7 @@ export async function GET(request: Request) {
       classrooms: classroomRows,
       familyRegistrations,
       vacancyFlags
-    })
+    }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
     console.error('Error loading admin registrations:', error)
     return NextResponse.json({ error: 'Failed to load registrations' }, { status: 500 })
@@ -446,7 +446,7 @@ export async function POST(request: Request) {
 
     if (status === 'waitlisted') {
       const [existingWaitlist] = await db.select({ id: classRegistrations.id }).from(classRegistrations).where(and(eq(classRegistrations.scheduleId, scheduleId), eq(classRegistrations.childId, childId), eq(classRegistrations.status, 'waitlisted'))).limit(1)
-      if (existingWaitlist) return NextResponse.json({ error: 'Child is already on this waitlist' }, { status: 409 })
+      if (existingWaitlist) return NextResponse.json({ error: 'Child is already on this waitlist', code: 'ALREADY_WAITLISTED', registrationId: existingWaitlist.id }, { status: 409 })
     }
     if (status === 'registered') {
       const [firstWaitlisted] = await db.select({ id: classRegistrations.id }).from(classRegistrations).where(and(eq(classRegistrations.scheduleId, scheduleId), eq(classRegistrations.status, 'waitlisted'))).limit(1)

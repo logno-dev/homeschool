@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '@/lib/auth-client'
 import { useRouter } from 'next/navigation'
 import AdminLayout from '../../components/AdminLayout'
@@ -163,6 +163,30 @@ export default function AdminRegistrationsPage() {
   })
   const [newRegistration, setNewRegistration] = useState({ childId: '', status: 'registered' })
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshError, setRefreshError] = useState('')
+  const currentSessionId = useRef(selectedSessionId)
+  const latestRequest = useRef(0)
+  currentSessionId.current = selectedSessionId
+
+  const refreshData = useCallback(async () => {
+    if (!selectedSessionId) return
+    const requestId = ++latestRequest.current
+    setRefreshing(true)
+    try {
+      const response = await fetch(`/api/admin/registrations?sessionId=${encodeURIComponent(selectedSessionId)}`, { cache: 'no-store' })
+      if (!response.ok) throw new Error('Unable to refresh registrations. Please try again.')
+      const result: RegistrationsResponse = await response.json()
+      // A slow response from the old session (or an older request) must not
+      // overwrite the roster the administrator is currently viewing.
+      if (currentSessionId.current !== selectedSessionId || requestId !== latestRequest.current) return
+      setData(result)
+      setSelectedSchedule(current => current ? result.schedules.find(schedule => schedule.id === current.id) || null : null)
+      setRefreshError('')
+    } finally {
+      if (currentSessionId.current === selectedSessionId && requestId === latestRequest.current) setRefreshing(false)
+    }
+  }, [selectedSessionId])
 
   useEffect(() => {
     if (loading) return
@@ -204,27 +228,59 @@ export default function AdminRegistrationsPage() {
       return
     }
 
+    let active = true
     const loadRegistrations = async () => {
       try {
         setIsLoading(true)
         setLoadError('')
         setData(null)
-        const response = await fetch(`/api/admin/registrations?sessionId=${selectedSessionId}`)
-        if (!response.ok) {
-          throw new Error('Failed to load registrations')
-        }
-        const result = await response.json()
-        setData(result)
+        await refreshData()
       } catch (error) {
         console.error('Error loading registrations:', error)
-        setLoadError(error instanceof Error ? error.message : 'Unable to load registrations.')
+        if (active) setLoadError(error instanceof Error ? error.message : 'Unable to load registrations.')
       } finally {
-        setIsLoading(false)
+        if (active) setIsLoading(false)
       }
     }
 
     loadRegistrations()
-  }, [selectedSessionId])
+    return () => { active = false }
+  }, [selectedSessionId, refreshData])
+
+  useEffect(() => {
+    if (!selectedSessionId) return
+    let active = true
+    let checking = false
+    let knownVersion: string | undefined
+    const update = async (checkVersion: boolean) => {
+      if (document.visibilityState === 'hidden' || checking) return
+      checking = true
+      try {
+        let version: string | undefined
+        if (checkVersion) {
+          const response = await fetch(`/api/registration/version/${encodeURIComponent(selectedSessionId)}`, { cache: 'no-store' })
+          if (!response.ok) throw new Error('Automatic registration updates failed. Use Refresh to reload the roster.')
+          version = (await response.json()).updatedAt
+          if (!active || (knownVersion !== undefined && version === knownVersion)) return
+        }
+        if (!active) return
+        await refreshData()
+        if (checkVersion && active) knownVersion = version
+      } catch (error) {
+        if (active) setRefreshError(error instanceof Error ? error.message : 'Unable to refresh registrations.')
+      } finally { checking = false }
+    }
+    const onFocus = () => { void update(false) }
+    const interval = setInterval(() => { void update(true) }, 15000)
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
+    return () => {
+      active = false
+      clearInterval(interval)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
+    }
+  }, [selectedSessionId, refreshData])
 
   const userName = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.email || 'Admin'
 
@@ -291,17 +347,8 @@ export default function AdminRegistrationsPage() {
   const openClassModal = (schedule: ScheduleOption) => {
     setSelectedSchedule(schedule)
     setShowClassModal(true)
+    void refreshData().catch(error => setRefreshError(error instanceof Error ? error.message : 'Unable to refresh the class roster.'))
     setNewRegistration({ childId: '', status: 'registered' })
-  }
-
-  const refreshData = async () => {
-    if (!selectedSessionId) return
-    const refreshed = await fetch(`/api/admin/registrations?sessionId=${selectedSessionId}`)
-    if (refreshed.ok) {
-      const refreshedData: RegistrationsResponse = await refreshed.json()
-      setData(refreshedData)
-      setSelectedSchedule((current) => current ? refreshedData.schedules.find((schedule) => schedule.id === current.id) || current : null)
-    }
   }
 
   const requestWithOverloadConfirmation = async (url: string, method: 'POST' | 'PATCH', payload: Record<string, unknown>) => {
@@ -322,7 +369,14 @@ export default function AdminRegistrationsPage() {
       result = await response.json()
     }
 
-    if (!response.ok) throw new Error(result.error || 'Unable to update registration')
+    if (!response.ok) {
+      // Duplicate waitlist and other conflict responses can reveal that this
+      // tab was stale. Recover the actual roster even though the write failed.
+      if (response.status === 409) {
+        await refreshData().catch(error => setRefreshError(error instanceof Error ? error.message : 'Unable to refresh the class roster.'))
+      }
+      throw new Error(result.error || 'Unable to update registration')
+    }
     return result
   }
 
@@ -500,6 +554,9 @@ export default function AdminRegistrationsPage() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h1 className="text-2xl font-bold text-gray-900">Registration Management</h1>
             <div className="flex flex-wrap items-center gap-3">
+              <button type="button" disabled={!selectedSessionId || refreshing} onClick={() => {
+                void refreshData().catch(error => setRefreshError(error instanceof Error ? error.message : 'Unable to refresh registrations.'))
+              }} className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 disabled:opacity-50">{refreshing ? 'Refreshing…' : 'Refresh'}</button>
               <div className="inline-flex rounded-md border border-gray-300 bg-white p-1" aria-label="Registration view">
                 <button type="button" onClick={() => setViewMode('grid')} className={`rounded px-3 py-1.5 text-sm font-medium ${viewMode === 'grid' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>Schedule</button>
                 <button type="button" onClick={() => setViewMode('list')} className={`rounded px-3 py-1.5 text-sm font-medium ${viewMode === 'list' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>Families</button>
@@ -515,6 +572,7 @@ export default function AdminRegistrationsPage() {
             </div>
           </div>
 
+          {refreshError && <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{refreshError} Previously loaded data is still shown.</p>}
           {!isLoading && vacancyFlags.length > 0 && <section className="rounded-xl border border-amber-300 bg-amber-50 p-5"><div className="flex items-center justify-between gap-4"><div><h2 className="font-semibold text-amber-950">Waitlist follow-up needed</h2><p className="mt-1 text-sm text-amber-800">A class gained an opening after a student moved. Contact the next family before promoting them.</p></div><span className="rounded-full bg-amber-200 px-3 py-1 text-sm font-semibold text-amber-900">{vacancyFlags.length}</span></div><div className="mt-4 grid gap-3 lg:grid-cols-2">{vacancyFlags.map((flag) => <article key={flag.id} className="rounded-lg border border-amber-200 bg-white p-4"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-gray-900">{flag.className}</p><p className="text-xs text-gray-500">{PERIODS.find((period) => period.id === flag.period)?.name || flag.period} · {flag.currentOpenSlots} open · {flag.currentWaitlistCount} waiting</p></div><button type="button" onClick={() => resolveVacancyFlag(flag.id)} className="text-xs font-medium text-gray-500 hover:text-gray-900">Mark resolved</button></div>{flag.nextStudent ? <div className="mt-3 text-sm"><p><strong>Next:</strong> {flag.nextStudent.childName} ({flag.nextStudent.familyName})</p><div className="mt-2 flex flex-wrap gap-3"><a href={`mailto:${flag.nextStudent.familyEmail}`} className="font-medium text-blue-700 hover:underline">Email family</a><a href={`tel:${flag.nextStudent.familyPhone}`} className="font-medium text-blue-700 hover:underline">Call family</a><button type="button" onClick={() => { const schedule = scheduleOptions.find((item) => item.id === flag.scheduleId); if (schedule) openClassModal(schedule) }} className="font-medium text-blue-700 hover:underline">Review waitlist</button></div></div> : <p className="mt-3 text-sm text-gray-600">The waitlist is now empty. This follow-up can be resolved.</p>}</article>)}</div></section>}
 
           {sessionsLoading || isLoading ? (
@@ -728,6 +786,13 @@ export default function AdminRegistrationsPage() {
       >
         {selectedSchedule && (
           <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p role="status" className="text-xs text-gray-500">{refreshing ? 'Refreshing the class roster…' : 'This roster refreshes when opened and when registrations change.'}</p>
+              <button type="button" disabled={refreshing} onClick={() =>
+                refreshData().catch(error => setRefreshError(error instanceof Error ? error.message : 'Unable to refresh the class roster.'))
+              } className="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 disabled:opacity-50">Refresh roster</button>
+            </div>
+            {refreshError && <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">{refreshError}</p>}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-gray-700">
               <div>
                 <p className="font-medium text-gray-900">Teacher</p>
