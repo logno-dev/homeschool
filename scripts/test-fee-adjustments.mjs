@@ -201,7 +201,8 @@ try {
   ]
   let hook = 0
   const UI = load('app/components/FeeAdjustments.tsx', {
-    react: { useEffect: () => {}, useState: () => [uiStates[hook++], () => {}] }
+    react: { useEffect: () => {}, useState: () => [uiStates[hook++], () => {}] },
+    './SearchSelect': load('app/components/SearchSelect.tsx')
   }).default
   const html = renderToStaticMarkup(React.createElement(UI, { onRecorded: () => {} }))
   assert.match(html, /Preview recalculation/)

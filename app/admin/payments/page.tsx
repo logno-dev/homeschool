@@ -7,6 +7,7 @@ import AdminLayout from '../../components/AdminLayout'
 import SessionOptions from '../../components/SessionOptions'
 import ClassFeeRefunds from '../../components/ClassFeeRefunds'
 import FeeAdjustments from '../../components/FeeAdjustments'
+import SearchSelect from '../../components/SearchSelect'
 
 interface PaymentData {
   id: string
@@ -1242,25 +1243,13 @@ export default function PaymentsPage() {
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Add Manual Payment</h3>
               
               <form onSubmit={handleManualPaymentSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Family *
-                  </label>
-                  <select
-                    value={manualPaymentForm.familyId}
-                    onChange={(e) => {
-                      setManualPaymentForm(prev => ({ ...prev, familyId: e.target.value }))
-                      setFamilySessionFee(null) // Clear fee info when family changes
-                    }}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  >
-                    <option value="">Select a family</option>
-                    {families.map(family => (
-                      <option key={family.id} value={family.id}>{family.name}</option>
-                    ))}
-                  </select>
-                </div>
+                <SearchSelect label="Family *" required value={manualPaymentForm.familyId}
+                  placeholder="Search families…"
+                  options={families.map(family => ({ value: family.id, label: family.name }))}
+                  onChange={familyId => {
+                    setManualPaymentForm(prev => ({ ...prev, familyId }))
+                    setFamilySessionFee(null)
+                  }} />
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">

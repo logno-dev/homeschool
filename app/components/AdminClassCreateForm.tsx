@@ -173,7 +173,10 @@ export default function AdminClassCreateForm({ sessions, teachers, children, cat
           <label className="text-sm font-medium text-gray-700">Helpers Needed<input type="number" min={MIN_CLASS_HELPERS} max="10" value={form.helpersNeeded} onChange={(event) => setForm({ ...form, helpersNeeded: event.target.value })} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-normal" /><span className="mt-1 block text-xs font-normal text-gray-500">At least {MIN_CLASS_HELPERS} helpers are required.</span></label>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="text-sm font-medium text-gray-700">Assigned Teacher<select value={form.teacherId} onChange={(event) => setForm({ ...form, teacherId: event.target.value, teacherName: '', coTeacherIds: form.coTeacherIds.filter(id => id !== event.target.value) })} className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal"><option value="">Use placeholder instead</option>{teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.firstName} {teacher.lastName} ({teacher.email})</option>)}</select></label>
+          <SearchSelect className="font-medium text-gray-700" label="Assigned Teacher" value={form.teacherId}
+            placeholder="Search teachers by name or email…"
+            options={[{ value: '', label: 'Use placeholder instead' }, ...teachers.map(teacher => ({ value: teacher.id, label: `${teacher.firstName} ${teacher.lastName} (${teacher.email})` }))]}
+            onChange={teacherId => setForm({ ...form, teacherId, teacherName: '', coTeacherIds: form.coTeacherIds.filter(id => id !== teacherId) })} />
            <label className="text-sm font-medium text-gray-700">Teacher Placeholder{!form.teacherId && ' *'}<input required={!form.teacherId} value={form.teacherName} disabled={Boolean(form.teacherId)} onChange={(event) => setForm({ ...form, teacherName: event.target.value })} placeholder="e.g. Staff Instructor" className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-normal disabled:bg-gray-100" /></label>
          </div>
           <div className="grid gap-4 sm:grid-cols-2">

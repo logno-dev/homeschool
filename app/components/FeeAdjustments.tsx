@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import SearchSelect from './SearchSelect'
 
 interface Bill {
   id: string; familyId: string; sessionId: string; registrationFee: number; classFees: number
@@ -126,11 +127,12 @@ export default function FeeAdjustments({ onRecorded }: { onRecorded: () => void 
       <h2 className="text-lg font-semibold">Fee adjustments & account credits</h2>
       <p className="mt-2 text-sm text-gray-600">Preview current enrollment and pricing before changing a bill. Every action requires a reason and preserves before/after records, the admin, and linked credits or refunds. Existing payment snapshots are not rewritten.</p>
       <p className="mt-2 text-sm text-gray-600">Recalculation uses current registration pricing and the class-charge ledger. Dropped-class fees and recorded refunds remain governed by Class Refunds; changing a class price does not overwrite an existing class charge.</p>
-      <label className="mt-4 block text-sm font-medium">Family
-        <select className={field} disabled={saving || loading} value={familyId} onChange={event => {
-          setFamilyId(event.target.value); setFeeId(''); setPreview(null); setReason(''); setRefund({ ...refund, creditId: '' }); setError(''); setSuccess('')
-        }}><option value="">All families — choose one to adjust a bill</option>{families.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
-      </label>
+      <SearchSelect className="mt-4 font-medium" label="Family" disabled={saving || loading} value={familyId}
+        placeholder="Search families…"
+        options={[{ value: '', label: 'All families — choose one to adjust a bill' }, ...families.map(([id, name]) => ({ value: id, label: name }))]}
+        onChange={nextFamilyId => {
+          setFamilyId(nextFamilyId); setFeeId(''); setPreview(null); setReason(''); setRefund({ ...refund, creditId: '' }); setError(''); setSuccess('')
+        }} />
     </section>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-800">{error} <button type="button" disabled={saving} onClick={() => { setError(''); void load().catch(error => setError(error.message)) }} className="underline">Reload balances</button></p>}
     {success && <p role="status" className="rounded-lg bg-green-50 p-4 text-green-800">{success}</p>}

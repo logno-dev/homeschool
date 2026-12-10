@@ -452,13 +452,10 @@ export default function ClassTeachingRequestReview({ initialRequests, teachers =
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Assigned Teacher</label>
-                      <select value={editTeacherId} onChange={(event) => { setEditTeacherId(event.target.value); setEditFormData({ ...editFormData, coTeacherIds: (editFormData.coTeacherIds || []).filter(id => id !== event.target.value) }); if (event.target.value) setEditTeacherName('') }} className="w-full border border-gray-300 rounded-md px-3 py-2 bg-white">
-                        <option value="">Use placeholder instead</option>
-                        {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.firstName} {teacher.lastName} ({teacher.email})</option>)}
-                      </select>
-                    </div>
+                    <SearchSelect className="font-medium text-gray-700" label="Assigned Teacher" value={editTeacherId}
+                      placeholder="Search teachers by name or email…"
+                      options={[{ value: '', label: 'Use placeholder instead' }, ...teachers.map(teacher => ({ value: teacher.id, label: `${teacher.firstName} ${teacher.lastName} (${teacher.email})` }))]}
+                      onChange={teacherId => { setEditTeacherId(teacherId); setEditFormData({ ...editFormData, coTeacherIds: (editFormData.coTeacherIds || []).filter(id => id !== teacherId) }); if (teacherId) setEditTeacherName('') }} />
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-2">Teacher Placeholder</label>
                       <input value={editTeacherName} disabled={Boolean(editTeacherId)} onChange={(event) => setEditTeacherName(event.target.value)} placeholder="e.g. Staff Instructor" className="w-full border border-gray-300 rounded-md px-3 py-2 disabled:bg-gray-100" />

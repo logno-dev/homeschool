@@ -116,6 +116,7 @@ try {
     '../../components/Modal': { default: ({ isOpen, children }) => isOpen ? children : null, __esModule: true },
     '../../components/ToastContainer': { useToast: () => ({ showSuccess: () => {}, showError: (title, message) => { toast = { title, message } } }) },
     '../../components/SessionOptions': { default: () => null, __esModule: true },
+    '../../components/SearchSelect': load('app/components/SearchSelect.tsx'),
     '../../components/FamilyRegistrationList': { default: () => null, __esModule: true }
   }, {
     fetch: async (url, options) => {

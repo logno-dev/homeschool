@@ -8,6 +8,7 @@ import Modal from '../../components/Modal'
 import { useToast } from '../../components/ToastContainer'
 import type { Session } from '../../../lib/schema'
 import SessionOptions from '../../components/SessionOptions'
+import SearchSelect from '../../components/SearchSelect'
 import FamilyRegistrationList, { type FamilyRegistrationSummary } from '../../components/FamilyRegistrationList'
 
 interface RegistrationRow {
@@ -903,18 +904,10 @@ export default function AdminRegistrationsPage() {
             <div>
               <h3 className="text-sm font-semibold text-gray-900">Add Student</h3>
               <div className="mt-2 grid grid-cols-1 md:grid-cols-3 gap-3">
-                <select
-                  value={newRegistration.childId}
-                  onChange={(e) => setNewRegistration({ ...newRegistration, childId: e.target.value })}
-                  className="border border-gray-300 rounded-md px-3 py-2 text-sm"
-                >
-                  <option value="">Select child</option>
-                  {children.map((child) => (
-                    <option key={child.id} value={child.id}>
-                      {child.firstName} {child.lastName} (Grade {child.grade})
-                    </option>
-                  ))}
-                </select>
+                <SearchSelect label="Child" value={newRegistration.childId}
+                  placeholder="Search children by name or grade…"
+                  options={children.map(child => ({ value: child.id, label: `${child.firstName} ${child.lastName} (Grade ${child.grade})` }))}
+                  onChange={childId => setNewRegistration({ ...newRegistration, childId })} />
                 <select
                   value={newRegistration.status}
                   onChange={(e) => setNewRegistration({ ...newRegistration, status: e.target.value })}
@@ -1036,21 +1029,10 @@ export default function AdminRegistrationsPage() {
         size="md"
       >
         <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Volunteer</label>
-            <select
-              value={assignmentForm.guardianId}
-              onChange={(e) => setAssignmentForm({ ...assignmentForm, guardianId: e.target.value })}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-            >
-              <option value="">Select guardian</option>
-              {guardians.map((guardian) => (
-                <option key={guardian.id} value={guardian.id}>
-                  {guardian.firstName} {guardian.lastName} ({guardian.email})
-                </option>
-              ))}
-            </select>
-          </div>
+          <SearchSelect label="Volunteer / guardian" value={assignmentForm.guardianId}
+            placeholder="Search parents by name or email…"
+            options={guardians.map(guardian => ({ value: guardian.id, label: `${guardian.firstName} ${guardian.lastName} (${guardian.email})` }))}
+            onChange={guardianId => setAssignmentForm({ ...assignmentForm, guardianId })} />
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Assignment Type</label>
             <select
